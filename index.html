@@ -1,0 +1,778 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebOS 11</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/theme/dracula.min.css">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/codemirror.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.13/mode/javascript/javascript.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.24.1/full/pyodide.js"></script>
+
+    <style>
+        :root {
+            --glass-bg: rgba(255, 255, 255, 0.1);
+            --glass-border: rgba(255, 255, 255, 0.2);
+            --glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+            --taskbar-bg: rgba(30, 30, 30, 0.85);
+            --text-main: #f0f0f0;
+            --accent: #0078D4;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            font-family: 'Inter', sans-serif;
+        }
+
+        body {
+            background: url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=2564&auto=format&fit=crop') no-repeat center center fixed;
+            background-size: cover;
+            height: 100vh;
+            overflow: hidden;
+            color: var(--text-main);
+        }
+
+        /* Boot Screen */
+        #boot-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #000;
+            z-index: 9999;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            transition: opacity 1s ease-out;
+        }
+
+        .spinner {
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin-top: 20px;
+        }
+
+        @keyframes spin {
+            to {
+                transform: rotate(360deg);
+            }
+        }
+
+        /* Desktop & Icons */
+        #desktop {
+            position: relative;
+            width: 100vw;
+            height: calc(100vh - 50px);
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            flex-wrap: wrap;
+            gap: 15px;
+            align-content: flex-start;
+        }
+
+        .desktop-icon {
+            width: 80px;
+            text-align: center;
+            cursor: pointer;
+            padding: 10px;
+            border-radius: 5px;
+            transition: background 0.2s;
+        }
+
+        .desktop-icon:hover {
+            background: rgba(255, 255, 255, 0.2);
+        }
+
+        .desktop-icon i {
+            font-size: 32px;
+            margin-bottom: 8px;
+            text-shadow: 1px 1px 3px rgba(0, 0, 0, 0.8);
+        }
+
+        .desktop-icon span {
+            font-size: 12px;
+            text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.8);
+            display: block;
+        }
+
+        /* Window System */
+        .window {
+            position: absolute;
+            top: 100px;
+            left: 100px;
+            width: 600px;
+            height: 450px;
+            background: rgba(30, 30, 30, 0.6);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            box-shadow: var(--glass-shadow);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            opacity: 0;
+            transform: scale(0.95);
+            transition: opacity 0.2s, transform 0.2s;
+        }
+
+        .window.active {
+            opacity: 1;
+            transform: scale(1);
+        }
+
+        .window-header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: grab;
+        }
+
+        .window-header:active {
+            cursor: grabbing;
+        }
+
+        .window-title {
+            font-size: 14px;
+            font-weight: 600;
+            pointer-events: none;
+        }
+
+        .window-controls span {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-left: 8px;
+            cursor: pointer;
+        }
+
+        .btn-close {
+            background: #ff5f56;
+        }
+
+        .btn-close:hover {
+            background: #e0443e;
+        }
+
+        .btn-min {
+            background: #ffbd2e;
+        }
+
+        .btn-max {
+            background: #27c93f;
+        }
+
+        .window-content {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+            background: rgba(20, 20, 20, 0.8);
+        }
+
+        .window-content * {
+            user-select: text;
+        }
+
+        /* allow text selection inside apps */
+
+        /* Taskbar */
+        #taskbar {
+            position: absolute;
+            bottom: 0;
+            width: 100vw;
+            height: 50px;
+            background: var(--taskbar-bg);
+            backdrop-filter: blur(20px);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-top: 1px solid rgba(255, 255, 255, 0.1);
+            z-index: 1000;
+        }
+
+        .taskbar-item {
+            padding: 10px 15px;
+            margin: 0 5px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 20px;
+        }
+
+        .taskbar-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        #start-btn {
+            color: var(--accent);
+            font-size: 22px;
+        }
+
+        #clock {
+            position: absolute;
+            right: 20px;
+            font-size: 12px;
+            text-align: right;
+        }
+
+        /* Start Menu */
+        #start-menu {
+            position: absolute;
+            bottom: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 400px;
+            height: 500px;
+            background: rgba(30, 30, 30, 0.85);
+            backdrop-filter: blur(20px);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 20px;
+            display: none;
+            z-index: 999;
+            box-shadow: var(--glass-shadow);
+        }
+
+        #start-menu.show {
+            display: block;
+            animation: slideUp 0.3s ease-out;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translate(-50%, 20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translate(-50%, 0);
+            }
+        }
+
+        .start-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            margin-top: 20px;
+        }
+
+        /* App Specific Styles */
+        #py-term {
+            background: #1e1e1e;
+            color: #00ff00;
+            font-family: monospace;
+            height: 100%;
+            padding: 10px;
+            overflow-y: auto;
+        }
+
+        #py-input-line {
+            display: flex;
+            margin-top: 5px;
+        }
+
+        #py-input {
+            background: transparent;
+            border: none;
+            color: #00ff00;
+            font-family: monospace;
+            outline: none;
+            flex: 1;
+            margin-left: 5px;
+            width: 100%;
+        }
+
+        #notepad {
+            width: 100%;
+            height: 100%;
+            background: #fff;
+            color: #000;
+            border: none;
+            padding: 10px;
+            resize: none;
+            outline: none;
+            font-family: 'Inter', sans-serif;
+        }
+
+        #paint-tools {
+            background: #333;
+            padding: 5px;
+            display: flex;
+            gap: 10px;
+        }
+
+        #paint-tools button,
+        #paint-tools input {
+            cursor: pointer;
+        }
+
+        #paint-canvas {
+            background: #fff;
+            cursor: crosshair;
+        }
+
+        #video-studio {
+            padding: 20px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        #vid-player {
+            width: 100%;
+            background: #000;
+            border-radius: 8px;
+            flex: 1;
+            object-fit: contain;
+        }
+
+        .filter-controls {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        #file-explorer {
+            padding: 10px;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(80px, 1fr));
+            gap: 10px;
+        }
+
+        .file-item {
+            text-align: center;
+            font-size: 12px;
+            cursor: pointer;
+            padding: 10px;
+            border-radius: 5px;
+        }
+
+        .file-item:hover {
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .file-item i {
+            font-size: 24px;
+            color: #f2a900;
+            margin-bottom: 5px;
+            display: block;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="boot-screen">
+        <i class="fab fa-windows" style="font-size: 80px; color: var(--accent);"></i>
+        <h2 style="margin-top: 20px; font-weight: 300;">WebOS</h2>
+        <div class="spinner"></div>
+    </div>
+
+    <div id="desktop"></div>
+
+    <div id="start-menu">
+        <div style="text-align: center; margin-bottom: 20px;">
+            <input type="text" placeholder="Type here to search"
+                style="width: 100%; padding: 10px; border-radius: 20px; border: none; background: rgba(255,255,255,0.1); color: white; outline: none;">
+        </div>
+        <h3>Pinned Apps</h3>
+        <div class="start-grid" id="start-grid"></div>
+    </div>
+
+    <div id="taskbar">
+        <div class="taskbar-item" id="start-btn" onclick="toggleStart()"><i class="fab fa-windows"></i></div>
+        <div id="taskbar-apps" style="display: flex;"></div>
+        <div id="clock">
+            <div id="time">12:00 PM</div>
+            <div id="date">1/1/2026</div>
+        </div>
+    </div>
+
+    <script>
+        // --- System Core & Configuration ---
+        let highestZ = 100;
+        let pyodideLoaded = false;
+        let pyodideInstance = null;
+
+        const apps = {
+            terminal: {
+                id: 'terminal', title: 'Python Terminal', icon: 'fa-solid fa-terminal', color: '#000',
+                html: '<div id="py-term"><div id="py-output">Loading Pyodide (Real Python in Browser)... Please wait.</div><div id="py-input-line" style="display:none;"><span>>>></span><input type="text" id="py-input" autocomplete="off" spellcheck="false"></div></div>',
+                init: async (winId) => {
+                    if (!pyodideLoaded) {
+                        try {
+                            pyodideInstance = await loadPyodide();
+                            pyodideLoaded = true;
+                            document.getElementById('py-output').innerHTML = "Python " + pyodideInstance.version + " on WebAssembly<br>Type 'help', 'copyright', 'credits' or 'license' for more information.<br>";
+                            document.getElementById('py-input-line').style.display = 'flex';
+                        } catch (e) {
+                            document.getElementById('py-output').innerHTML = "Failed to load Python.";
+                            return;
+                        }
+                    } else {
+                        document.getElementById('py-output').innerHTML = "Python Ready.<br>";
+                        document.getElementById('py-input-line').style.display = 'flex';
+                    }
+
+                    const input = document.getElementById('py-input');
+                    const output = document.getElementById('py-output');
+                    input.focus();
+
+                    input.addEventListener('keydown', async (e) => {
+                        if (e.key === 'Enter') {
+                            const code = input.value;
+                            output.innerHTML += "<div>>>> " + code + "</div>";
+                            input.value = '';
+                            try {
+                                pyodideInstance.runPython("import sys\nfrom io import StringIO\nsys.stdout = StringIO()");
+                                let result = await pyodideInstance.runPythonAsync(code);
+                                let stdout = pyodideInstance.runPython("sys.stdout.getvalue()");
+
+                                if (stdout) output.innerHTML += "<div style='color: #ccc;'>" + stdout.replace(/\n/g, '<br>') + "</div>";
+                                if (result !== undefined) output.innerHTML += "<div>" + result + "</div>";
+                            } catch (err) {
+                                output.innerHTML += "<div style='color: red;'>" + err.message.split('\n').pop() + "</div>";
+                            }
+                            output.parentElement.scrollTop = output.parentElement.scrollHeight;
+                        }
+                    });
+                }
+            },
+            editor: {
+                id: 'editor', title: 'Code Editor', icon: 'fa-solid fa-code', color: '#1d3557',
+                html: '<textarea id="code-editor-ta">function helloWorld() {\n  console.log("Welcome to WebOS Code Studio!");\n  // Write your JS here\n}</textarea>',
+                init: (winId) => {
+                    const ta = document.getElementById('code-editor-ta');
+                    setTimeout(() => {
+                        CodeMirror.fromTextArea(ta, {
+                            lineNumbers: true, mode: "javascript", theme: "dracula"
+                        }).setSize("100%", "100%");
+                    }, 100);
+                }
+            },
+            notepad: {
+                id: 'notepad', title: 'Notepad', icon: 'fa-solid fa-file-lines', color: '#457b9d',
+                html: '<textarea id="notepad" spellcheck="false" placeholder="Start typing..."></textarea>',
+                init: () => { }
+            },
+            paint: {
+                id: 'paint', title: 'Paint Studio', icon: 'fa-solid fa-palette', color: '#e63946',
+                html: '<div style="display:flex; flex-direction:column; height: 100%;"><div id="paint-tools"><input type="color" id="p-color" value="#000000"><input type="range" id="p-size" min="1" max="20" value="5"><button id="p-clear" style="padding: 2px 5px;">Clear</button></div><canvas id="paint-canvas" style="flex:1;"></canvas></div>',
+                init: (winId) => {
+                    const canvas = document.getElementById('paint-canvas');
+                    const ctx = canvas.getContext('2d');
+                    const wrapper = canvas.parentElement;
+
+                    canvas.width = wrapper.clientWidth;
+                    canvas.height = wrapper.clientHeight - 30;
+
+                    let painting = false;
+
+                    function startPosition(e) { painting = true; draw(e); }
+                    function endPosition() { painting = false; ctx.beginPath(); }
+                    function draw(e) {
+                        if (!painting) return;
+                        const rect = canvas.getBoundingClientRect();
+                        ctx.lineWidth = document.getElementById('p-size').value;
+                        ctx.lineCap = 'round';
+                        ctx.strokeStyle = document.getElementById('p-color').value;
+
+                        ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+                        ctx.stroke();
+                        ctx.beginPath();
+                        ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+                    }
+
+                    canvas.addEventListener('mousedown', startPosition);
+                    canvas.addEventListener('mouseup', endPosition);
+                    canvas.addEventListener('mousemove', draw);
+                    document.getElementById('p-clear').addEventListener('click', () => {
+                        ctx.clearRect(0, 0, canvas.width, canvas.height);
+                    });
+                }
+            },
+            game: {
+                id: 'game', title: 'Snake', icon: 'fa-solid fa-gamepad', color: '#2a9d8f',
+                html: '<div style="display:flex; justify-content:center; align-items:center; height:100%; background:#222;"><canvas id="snake-canvas" width="400" height="400" style="background:#000; border: 2px solid #fff;"></canvas></div>',
+                init: (winId) => {
+                    const canvas = document.getElementById('snake-canvas');
+                    const ctx = canvas.getContext('2d');
+                    const box = 20;
+                    let snake = []; snake[0] = { x: 9 * box, y: 10 * box };
+                    let food = { x: Math.floor(Math.random() * 19 + 1) * box, y: Math.floor(Math.random() * 19 + 1) * box };
+                    let score = 0; let d;
+
+                    const docKeydown = (e) => {
+                        if (e.keyCode == 37 && d != "RIGHT") d = "LEFT";
+                        else if (e.keyCode == 38 && d != "DOWN") d = "UP";
+                        else if (e.keyCode == 39 && d != "LEFT") d = "RIGHT";
+                        else if (e.keyCode == 40 && d != "UP") d = "DOWN";
+                    };
+                    document.addEventListener("keydown", docKeydown);
+
+                    function draw() {
+                        if (!document.getElementById('snake-canvas')) return;
+                        ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 400, 400);
+
+                        for (let i = 0; i < snake.length; i++) {
+                            ctx.fillStyle = (i == 0) ? "green" : "white";
+                            ctx.fillRect(snake[i].x, snake[i].y, box, box);
+                            ctx.strokeStyle = "red"; ctx.strokeRect(snake[i].x, snake[i].y, box, box);
+                        }
+                        ctx.fillStyle = "red"; ctx.fillRect(food.x, food.y, box, box);
+
+                        let snakeX = snake[0].x; let snakeY = snake[0].y;
+                        if (d == "LEFT") snakeX -= box; if (d == "UP") snakeY -= box;
+                        if (d == "RIGHT") snakeX += box; if (d == "DOWN") snakeY += box;
+
+                        if (snakeX == food.x && snakeY == food.y) {
+                            score++;
+                            food = { x: Math.floor(Math.random() * 19 + 1) * box, y: Math.floor(Math.random() * 19 + 1) * box };
+                        } else { snake.pop(); }
+
+                        let newHead = { x: snakeX, y: snakeY };
+                        if (snakeX < 0 || snakeX >= 400 || snakeY < 0 || snakeY >= 400 || collision(newHead, snake)) {
+                            clearInterval(gameLoop);
+                            ctx.fillStyle = "white"; ctx.font = "30px Arial"; ctx.fillText("Game Over", 120, 200);
+                        }
+                        snake.unshift(newHead);
+                        ctx.fillStyle = "white"; ctx.font = "20px Arial"; ctx.fillText("Score: " + score, 10, 20);
+                    }
+                    function collision(head, array) {
+                        for (let i = 0; i < array.length; i++) {
+                            if (head.x == array[i].x && head.y == array[i].y) return true;
+                        }
+                        return false;
+                    }
+                    let gameLoop = setInterval(draw, 100);
+
+                    document.getElementById("win-" + winId).addEventListener('remove', () => {
+                        clearInterval(gameLoop);
+                        document.removeEventListener("keydown", docKeydown);
+                    });
+                }
+            },
+            files: {
+                id: 'files', title: 'File Explorer', icon: 'fa-regular fa-folder-open', color: '#fca311',
+                html: '<div id="file-explorer"><div class="file-item"><i class="fa-solid fa-folder"></i>Documents</div><div class="file-item"><i class="fa-solid fa-folder"></i>Pictures</div><div class="file-item"><i class="fa-solid fa-folder"></i>Downloads</div><div class="file-item"><i class="fa-solid fa-file-code" style="color:#0078D4;"></i>script.js</div><div class="file-item"><i class="fa-solid fa-file-image" style="color:#2a9d8f;"></i>photo.png</div></div>',
+                init: () => { }
+            },
+            video: {
+                id: 'video', title: 'Media Studio', icon: 'fa-solid fa-film', color: '#9b5de5',
+                html: '<div id="video-studio"><div style="background: rgba(255,255,255,0.1); padding: 10px; border-radius: 5px;"><label>Load Local Video: </label><input type="file" id="vid-upload" accept="video/*"></div><video id="vid-player" controls></video><div class="filter-controls"><div><label>Brightness: </label><input type="range" id="f-bright" min="0" max="200" value="100"></div><div><label>Contrast: </label><input type="range" id="f-contrast" min="0" max="200" value="100"></div><div><label>Grayscale: </label><input type="range" id="f-gray" min="0" max="100" value="0"></div><div><label>Sepia: </label><input type="range" id="f-sepia" min="0" max="100" value="0"></div></div></div>',
+                init: () => {
+                    const player = document.getElementById('vid-player');
+                    document.getElementById('vid-upload').addEventListener('change', (e) => {
+                        const file = e.target.files[0];
+                        if (file) { player.src = URL.createObjectURL(file); player.play(); }
+                    });
+
+                    const updateFilters = () => {
+                        const b = document.getElementById('f-bright').value;
+                        const c = document.getElementById('f-contrast').value;
+                        const g = document.getElementById('f-gray').value;
+                        const s = document.getElementById('f-sepia').value;
+                        // Fixed string concatenation here!
+                        player.style.filter = 'brightness(' + b + '%) contrast(' + c + '%) grayscale(' + g + '%) sepia(' + s + '%)';
+                    };
+
+                    ['f-bright', 'f-contrast', 'f-gray', 'f-sepia'].forEach(id => {
+                        document.getElementById(id).addEventListener('input', updateFilters);
+                    });
+                }
+            }
+        };
+
+        // --- System Initialization ---
+        window.onload = () => {
+            setTimeout(() => {
+                const boot = document.getElementById('boot-screen');
+                boot.style.opacity = '0';
+                setTimeout(() => boot.style.display = 'none', 1000);
+                populateIcons();
+                updateClock();
+                setInterval(updateClock, 1000);
+            }, 2000);
+        };
+
+        function populateIcons() {
+            const desktop = document.getElementById('desktop');
+            const startGrid = document.getElementById('start-grid');
+
+            Object.values(apps).forEach(app => {
+                const dIcon = document.createElement('div');
+                dIcon.className = 'desktop-icon';
+                dIcon.innerHTML = '<i class="' + app.icon + '" style="color: ' + app.color + ';"></i><span>' + app.title + '</span>';
+                dIcon.ondblclick = () => openApp(app.id);
+                desktop.appendChild(dIcon);
+
+                const sIcon = document.createElement('div');
+                sIcon.className = 'desktop-icon';
+                sIcon.innerHTML = '<i class="' + app.icon + '" style="color: ' + app.color + ';"></i><span>' + app.title + '</span>';
+                sIcon.onclick = () => { openApp(app.id); toggleStart(); };
+                startGrid.appendChild(sIcon);
+            });
+        }
+
+        // --- Window Manager ---
+        function openApp(appId) {
+            const app = apps[appId];
+            if (document.getElementById("win-" + app.id)) {
+                focusWindow(document.getElementById("win-" + app.id));
+                return;
+            }
+
+            const win = document.createElement('div');
+            win.id = "win-" + app.id;
+            win.className = 'window active';
+            win.style.zIndex = ++highestZ;
+
+            const offset = Math.floor(Math.random() * 50);
+            win.style.top = (100 + offset) + 'px';
+            win.style.left = (150 + offset) + 'px';
+
+            win.innerHTML =
+                '<div class="window-header" id="header-' + app.id + '">' +
+                '<div class="window-title"><i class="' + app.icon + '"></i> ' + app.title + '</div>' +
+                '<div class="window-controls">' +
+                '<span class="btn-min"></span>' +
+                '<span class="btn-max" onclick="maximizeWindow(\'' + win.id + '\')"></span>' +
+                '<span class="btn-close" onclick="closeWindow(\'' + win.id + '\')"></span>' +
+                '</div>' +
+                '</div>' +
+                '<div class="window-content">' + app.html + '</div>';
+
+            document.body.appendChild(win);
+            addTaskbarIcon(app);
+
+            dragElement(win, document.getElementById("header-" + app.id));
+            win.addEventListener('mousedown', () => focusWindow(win));
+
+            setTimeout(() => { win.style.opacity = '1'; win.style.transform = 'scale(1)'; }, 10);
+
+            if (app.init) app.init(app.id);
+        }
+
+        function closeWindow(winId) {
+            const win = document.getElementById(winId);
+            const event = new Event('remove');
+            win.dispatchEvent(event);
+
+            win.style.opacity = '0';
+            win.style.transform = 'scale(0.95)';
+            setTimeout(() => win.remove(), 200);
+
+            const appId = winId.replace('win-', '');
+            const tbIcon = document.getElementById("tb-" + appId);
+            if (tbIcon) tbIcon.remove();
+        }
+
+        function maximizeWindow(winId) {
+            const win = document.getElementById(winId);
+            if (win.style.width === '100vw') {
+                win.style.top = '100px'; win.style.left = '100px';
+                win.style.width = '600px'; win.style.height = '450px';
+            } else {
+                win.style.top = '0'; win.style.left = '0';
+                win.style.width = '100vw'; win.style.height = 'calc(100vh - 50px)';
+            }
+        }
+
+        function focusWindow(win) {
+            win.style.zIndex = ++highestZ;
+        }
+
+        function dragElement(elmnt, header) {
+            let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+            header.onmousedown = dragMouseDown;
+
+            function dragMouseDown(e) {
+                e.preventDefault();
+                pos3 = e.clientX; pos4 = e.clientY;
+                document.onmouseup = closeDragElement;
+                document.onmousemove = elementDrag;
+                focusWindow(elmnt);
+            }
+
+            function elementDrag(e) {
+                e.preventDefault();
+                pos1 = pos3 - e.clientX; pos2 = pos4 - e.clientY;
+                pos3 = e.clientX; pos4 = e.clientY;
+                elmnt.style.top = (elmnt.offsetTop - pos2) + "px";
+                elmnt.style.left = (elmnt.offsetLeft - pos1) + "px";
+            }
+
+            function closeDragElement() {
+                document.onmouseup = null;
+                document.onmousemove = null;
+            }
+        }
+
+        // --- Taskbar & Start Menu ---
+        function addTaskbarIcon(app) {
+            const tb = document.getElementById('taskbar-apps');
+            const icon = document.createElement('div');
+            icon.className = 'taskbar-item';
+            icon.id = "tb-" + app.id;
+            icon.innerHTML = '<i class="' + app.icon + '" style="color: ' + app.color + ';"></i>';
+            icon.onclick = () => {
+                const win = document.getElementById("win-" + app.id);
+                if (win.style.opacity === '0') {
+                    win.style.opacity = '1'; win.style.transform = 'scale(1)'; focusWindow(win);
+                } else if (win.style.zIndex == highestZ) {
+                    win.style.opacity = '0'; win.style.transform = 'scale(0.95)';
+                } else {
+                    focusWindow(win);
+                }
+            };
+            tb.appendChild(icon);
+        }
+
+        function toggleStart() {
+            const menu = document.getElementById('start-menu');
+            menu.classList.toggle('show');
+        }
+
+        document.addEventListener('click', (e) => {
+            const menu = document.getElementById('start-menu');
+            const startBtn = document.getElementById('start-btn');
+            if (!menu.contains(e.target) && !startBtn.contains(e.target) && menu.classList.contains('show')) {
+                menu.classList.remove('show');
+            }
+        });
+
+        function updateClock() {
+            const now = new Date();
+            let hours = now.getHours();
+            const ampm = hours >= 12 ? 'PM' : 'AM';
+            hours = hours % 12; hours = hours ? hours : 12;
+            const mins = now.getMinutes().toString().padStart(2, '0');
+
+            document.getElementById('time').innerText = hours + ":" + mins + " " + ampm;
+            document.getElementById('date').innerText = (now.getMonth() + 1) + "/" + now.getDate() + "/" + now.getFullYear();
+        }
+    </script>
+</body>
+
+</html>
